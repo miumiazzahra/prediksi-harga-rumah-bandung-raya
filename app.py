@@ -1,73 +1,122 @@
-"""Estimasi harga penawaran rumah Bandung Raya (model XGBoost, data listing 99.co)."""
+"""Estimasi harga penawaran rumah Bandung Raya (XGBoost, LightGBM, CatBoost; data listing 99.co)."""
 
+import html
 import warnings
 from pathlib import Path
 
 import joblib
+import lightgbm as lgb
 import pandas as pd
 import streamlit as st
+from catboost import CatBoostRegressor
 from xgboost import XGBRegressor
 
 warnings.filterwarnings("ignore", message="X does not have valid feature names")
 
-MODEL_PATH = Path(__file__).parent / "model_harga_rumah_bdg.joblib"
-XGB_PATH = Path(__file__).parent / "model_xgb.json"
+# ---------------------------------------------------------------------------
+# Pilihan warna: "pink-kuning", "pink-hijau", atau "hijau-biru".
+# Kalau diganti, samakan juga 3 warna di .streamlit/config.toml (lihat README).
+# ---------------------------------------------------------------------------
+PALET = "pink-kuning"
+
+PALET_DEF = {
+    "pink-kuning": dict(hero1="#8E1752", hero2="#C42676", herosub="#FFF0F6", aksen="#FFC93C",
+                        primer="#E0368A", teks="#3A1030", muted="#7B5A6D", tagbg="#FFF0F6",
+                        tagfg="#A21B5C", chipbg="#FFF3C4", chipfg="#6B4E00", dipilih="#C2185B",
+                        garis="#F3D5E3", lembut="#FFF0F6", bayang="rgba(142,23,82,.10)"),
+    "pink-hijau": dict(hero1="#8E1752", hero2="#C42676", herosub="#FFF0F6", aksen="#2BB673",
+                       primer="#E0368A", teks="#3A1030", muted="#7B5A6D", tagbg="#FFF0F6",
+                       tagfg="#A21B5C", chipbg="#DDF7EA", chipfg="#0F6B43", dipilih="#C2185B",
+                       garis="#F3D5E3", lembut="#FFF0F6", bayang="rgba(142,23,82,.10)"),
+    "hijau-biru": dict(hero1="#0B5E50", hero2="#12829E", herosub="#E6F6FA", aksen="#4FB3F0",
+                       primer="#0E8F7A", teks="#0F2E3D", muted="#557080", tagbg="#E3F6F1",
+                       tagfg="#0B6B57", chipbg="#DFF0FA", chipfg="#0E5C85", dipilih="#0B7A67",
+                       garis="#D3E8EE", lembut="#EAF7F4", bayang="rgba(11,94,80,.10)"),
+}
+
+BASE = Path(__file__).parent
+MODEL_PATH = BASE / "model_harga_rumah_bdg.joblib"
+XGB_PATH = BASE / "model_xgb.json"
+LGBM_PATH = BASE / "model_lgbm.txt"
+CAT_PATH = BASE / "model_catboost.cbm"
+IKLAN_PATH = BASE / "data_iklan.csv"
+
+BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
 
 st.set_page_config(page_title="Estimasi Harga Rumah Bandung Raya", page_icon="🏠", layout="wide")
 
-CSS = """
-<style>
+CSS_STATIS = """
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 .stApp, .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4,
 .stApp input, .stApp button, .stApp td, .stApp th, .stApp li,
-.hero, .hero div, .hero p, .listing, .listing div, .listing span, .mini, .mini div, .mini span { font-family: 'Inter', sans-serif; }
-.stApp h2, .stApp h3 { color: #14224F; font-weight: 700; }
+.hero, .hero div, .hero p, .listing, .listing div, .listing span, .mini, .mini div, .mini span,
+.iklan, .iklan div, .iklan span, .iklan a { font-family: 'Inter', sans-serif; }
+.stApp h2, .stApp h3 { color: var(--teks); font-weight: 700; }
 .block-container { padding-top: 5rem; max-width: 1200px; }
-[data-testid="stMetricValue"] { color: #14224F; font-weight: 700; }
+[data-testid="stMetricValue"] { color: var(--teks); font-weight: 700; }
 
-.hero { background: linear-gradient(135deg, #0F1E4A 0%, #1B2F6E 100%);
+.hero { background: linear-gradient(135deg, var(--hero1) 0%, var(--hero2) 100%);
         border-radius: 20px; padding: 34px 40px; margin-bottom: 24px; }
 .hero .judul { color: #fff; font-size: 2rem; font-weight: 700; line-height: 1.2; margin: 0 0 12px 0; }
-.hero .garis { width: 56px; height: 4px; border-radius: 2px; background: #F26B1D; margin-bottom: 12px; }
-.hero .sub { color: #D5DCF0; font-size: 1rem; margin: 0; }
+.hero .garis { width: 56px; height: 4px; border-radius: 2px; background: var(--aksen); margin-bottom: 12px; }
+.hero .sub { color: var(--herosub); font-size: 1rem; margin: 0; }
 
-.listing, .mini { background: #fff; border: 1px solid #DCE1EE; border-radius: 16px;
-                  box-shadow: 0 2px 10px rgba(20,34,79,.08); }
+.listing, .mini, .iklan { background: #fff; border: 1px solid var(--garis); border-radius: 16px;
+                          box-shadow: 0 2px 10px var(--bayang); }
 .listing { padding: 20px 22px; }
 .mini { padding: 16px 16px 14px; min-height: 150px; }
-.mini.sel { border: 2px solid #F26B1D; }
+.mini.sel { border: 2px solid var(--primer); }
+.iklan { padding: 16px 16px 14px; min-height: 230px; margin-bottom: 14px; }
 .tags { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-.tag { background: #FFF1E6; color: #B84A0B; border-radius: 8px; padding: 4px 10px;
+.tag { background: var(--tagbg); color: var(--tagfg); border-radius: 8px; padding: 4px 10px;
        font-size: .85rem; font-weight: 500; }
-.price { font-size: 1.75rem; font-weight: 700; color: #14224F; line-height: 1.2; }
-.price small { font-size: .8rem; font-weight: 500; color: #6B7491; margin-left: 6px; }
-.cicilan { display: inline-block; margin: 10px 0 12px; padding: 5px 10px; background: #FFF1E6;
-           border-radius: 8px; color: #B84A0B; font-size: .9rem; text-decoration: underline; }
-.ltitle { font-weight: 600; color: #14224F; font-size: 1.05rem; }
-.specs { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; color: #34415F; font-size: .95rem; }
-.mname { font-weight: 600; color: #14224F; margin-bottom: 4px; }
-.mprice { font-size: 1.25rem; font-weight: 700; color: #14224F; }
-.msub { color: #6B7491; font-size: .85rem; margin-top: 8px; }
+.price { font-size: 1.75rem; font-weight: 700; color: var(--teks); line-height: 1.2; }
+.price small { font-size: .8rem; font-weight: 500; color: var(--muted); margin-left: 6px; }
+.cicilan { display: inline-block; margin: 6px 0 4px; padding: 6px 12px; background: var(--chipbg);
+           border-radius: 8px; color: var(--chipfg); font-size: 1rem; font-weight: 600; }
+.ltitle { font-weight: 600; color: var(--teks); font-size: 1.05rem; }
+.specs { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; color: var(--teks); font-size: .95rem; }
+.mname { font-weight: 600; color: var(--teks); margin-bottom: 4px; }
+.mprice { font-size: 1.25rem; font-weight: 700; color: var(--teks); }
+.msub { color: var(--muted); font-size: .85rem; margin-top: 8px; }
+.inama { font-weight: 600; color: var(--teks); font-size: .98rem; line-height: 1.3; margin: 8px 0 2px; }
+.iloc { color: var(--muted); font-size: .85rem; margin-bottom: 6px; }
+.ihrg { font-weight: 700; color: var(--teks); font-size: 1.15rem; }
 .badge { display: inline-block; border-radius: 8px; padding: 3px 9px; font-size: .8rem;
          font-weight: 600; margin-top: 8px; }
 .badge.murah { background: #D9F5EA; color: #0F7A55; }
 .badge.mahal { background: #FDE4E1; color: #A12B1F; }
-.badge.dipilih { background: #D9560B; color: #fff; }
-.badge.setara { background: #EEF1F8; color: #14224F; }
-</style>
+.badge.dipilih { background: var(--dipilih); color: #fff; }
+.badge.setara { background: var(--lembut); color: var(--teks); }
+.stApp a.lihat { display: inline-block; margin-top: 10px; padding: 6px 12px; border-radius: 8px;
+                 background: var(--dipilih); color: #fff !important; font-weight: 600;
+                 font-size: .85rem; text-decoration: none; }
+.stApp a.lihat:hover { filter: brightness(1.1); }
 """
-st.markdown(CSS, unsafe_allow_html=True)
+_root = ":root{" + "".join(f"--{k}:{v};" for k, v in PALET_DEF[PALET].items()) + "}"
+st.markdown(f"<style>{_root}{CSS_STATIS}</style>", unsafe_allow_html=True)
 
 
 # ---------- Utilitas ----------
 @st.cache_resource
 def muat_bundle():
-    """Metadata + preprocessor dari joblib, model XGBoost dari format JSON bawaan XGBoost."""
+    """Metadata + preprocessor dari joblib; tiap model dimuat dari format aslinya."""
     bundle = joblib.load(MODEL_PATH)
     xgb = XGBRegressor()
     xgb.load_model(XGB_PATH)
-    bundle["xgb"] = xgb
+    cat = CatBoostRegressor()
+    cat.load_model(str(CAT_PATH))
+    bundle["models"] = {
+        "XGBoost": xgb,
+        "LightGBM": lgb.Booster(model_file=str(LGBM_PATH)),
+        "CatBoost": cat,
+    }
     return bundle
+
+
+@st.cache_data
+def muat_iklan():
+    return pd.read_csv(IKLAN_PATH)
 
 
 def angka_id(x, desimal=2):
@@ -97,6 +146,14 @@ def harga_ringkas(x):
     return f"Rp {angka_id(x / 1e6, 0)} Juta"
 
 
+def tanggal_id(iso):
+    try:
+        t = pd.to_datetime(iso)
+        return f"{t.day} {BULAN[t.month - 1]} {t.year}"
+    except Exception:
+        return "-"
+
+
 def cicilan_bulanan(harga, dp_persen, tenor_tahun, bunga_persen):
     """Cicilan anuitas per bulan (simulasi, bukan penawaran bank)."""
     pokok = harga * (1 - dp_persen / 100)
@@ -120,10 +177,15 @@ def buat_input(bundle, perumahan, lt, lb, kt, km):
     return x[bundle["fitur_model"]]
 
 
+def prediksi_semua(bundle, perumahan, lt, lb, kt, km):
+    """Harga (Rp) dari tiga model untuk satu spesifikasi."""
+    xt = bundle["preprocessor"].transform(buat_input(bundle, perumahan, lt, lb, kt, km))
+    kali = bundle["multiplier_rupiah"]
+    return {nama: max(float(m.predict(xt)[0]), 0.0) * kali for nama, m in bundle["models"].items()}
+
+
 def prediksi_rupiah(bundle, perumahan, lt, lb, kt, km):
-    x = buat_input(bundle, perumahan, lt, lb, kt, km)
-    hasil = float(bundle["xgb"].predict(bundle["preprocessor"].transform(x))[0]) * bundle["multiplier_rupiah"]
-    return max(hasil, 0.0)
+    return prediksi_semua(bundle, perumahan, lt, lb, kt, km)["XGBoost"]
 
 
 def cari_pembanding(ref, lt, lb, kt, km, toleransi=0.20):
@@ -135,8 +197,20 @@ def cari_pembanding(ref, lt, lb, kt, km, toleransi=0.20):
     ]
 
 
+def iklan_serupa(iklan, perumahan, lt, lb, kt, km, n=6):
+    """Iklan di perumahan yang sama dengan spesifikasi paling mendekati input."""
+    d = iklan[iklan["Perumahan"] == perumahan].copy()
+    d["jarak"] = (
+        (d["Luas_Tanah"] - lt).abs() / lt
+        + (d["Luas_Bangunan"] - lb).abs() / lb
+        + 0.15 * (d["Kamar_Tidur"] - kt).abs()
+        + 0.15 * (d["Kamar_Mandi"] - km).abs()
+    )
+    return d.nsmallest(n, "jarak")
+
+
 def cek_rentang(ref, lt, lb, kt, km):
-    """Peringatan jika input di luar rentang data training kawasan tersebut."""
+    """Peringatan jika input di luar rentang data kawasan tersebut."""
     pesan = []
     rasio = lb / lt
     rasio_ref = ref["Luas_Bangunan"] / ref["Luas_Tanah"]
@@ -155,13 +229,12 @@ def cek_rentang(ref, lt, lb, kt, km):
     return pesan
 
 
-def kartu_listing(perumahan, estimasi, cicilan, lt, lb, kt, km):
+def kartu_listing(perumahan, estimasi, lt, lb, kt, km):
     return (
         '<div class="listing">'
-        f'<div class="tags"><span class="tag">Rumah</span><span class="tag">{perumahan}</span></div>'
+        f'<div class="tags"><span class="tag">Rumah</span><span class="tag">{html.escape(perumahan)}</span></div>'
         f'<div class="price">{harga_ringkas(estimasi)}<small>estimasi harga penawaran</small></div>'
-        f'<div class="cicilan">Cicilan mulai Rp {angka_id(cicilan / 1e6, 2)} juta/bulan</div>'
-        f'<div class="ltitle">Rumah {lt} m² di {perumahan}</div>'
+        f'<div class="ltitle" style="margin-top:10px">Rumah {lt} m² di {html.escape(perumahan)}</div>'
         f'<div class="specs"><span>🛏️ {kt}</span><span>🛁 {km}</span>'
         f'<span>LT {lt} m²</span><span>LB {lb} m²</span></div>'
         '</div>'
@@ -182,23 +255,70 @@ def kartu_mini(nama, estimasi, n_serupa, terpilih, estimasi_terpilih):
     kelas = "mini sel" if terpilih else "mini"
     return (
         f'<div class="{kelas}">'
-        f'<div class="mname">{nama}</div>'
+        f'<div class="mname">{html.escape(nama)}</div>'
         f'<div class="mprice">{harga_ringkas(estimasi)}</div>'
         f'{badge}'
-        f'<div class="msub">{n_serupa} listing serupa</div>'
+        f'<div class="msub">{n_serupa} iklan serupa</div>'
         '</div>'
     )
 
 
-# ---------- Muat model ----------
-for berkas in (MODEL_PATH, XGB_PATH):
+def kartu_model(nama, harga, utama, selisih_persen):
+    if utama:
+        badge = '<span class="badge dipilih">Model utama</span>'
+    elif abs(selisih_persen) < 0.5:
+        badge = '<span class="badge setara">Hampir sama dengan XGBoost</span>'
+    else:
+        tanda = "lebih tinggi" if selisih_persen > 0 else "lebih rendah"
+        badge = f'<span class="badge setara">{angka_id(abs(selisih_persen), 1)}% {tanda} dari XGBoost</span>'
+    kelas = "mini sel" if utama else "mini"
+    return (
+        f'<div class="{kelas}" style="min-height:120px">'
+        f'<div class="mname">{nama}</div>'
+        f'<div class="mprice">{harga_ringkas(harga)}</div>'
+        f'{badge}'
+        '</div>'
+    )
+
+
+def kartu_iklan(r, estimasi):
+    nama = html.escape(str(r["Nama_Rumah"]))
+    if len(nama) > 85:
+        nama = nama[:82] + "..."
+    link = str(r["Link"])
+    tombol = ""
+    if link.startswith("https://www.99.co/"):
+        tombol = (f'<a class="lihat" href="{html.escape(link, quote=True)}" target="_blank" '
+                  'rel="noopener noreferrer">Lihat iklan di 99.co ↗</a>')
+    selisih = (r["Harga"] - estimasi) / estimasi * 100
+    if abs(selisih) < 0.5:
+        badge = '<span class="badge setara">Setara estimasi</span>'
+    elif selisih < 0:
+        badge = f'<span class="badge murah">{angka_id(abs(selisih), 0)}% di bawah estimasi</span>'
+    else:
+        badge = f'<span class="badge mahal">{angka_id(selisih, 0)}% di atas estimasi</span>'
+    return (
+        '<div class="iklan">'
+        f'<div class="tags"><span class="tag">{html.escape(str(r["Perumahan"]))}</span></div>'
+        f'<div class="ihrg">{harga_ringkas(r["Harga"])}</div>{badge}'
+        f'<div class="inama">{nama}</div>'
+        f'<div class="iloc">{html.escape(str(r["Lokasi"]))} · diperbarui {tanggal_id(r["Tanggal_Update"])}</div>'
+        f'<div class="specs" style="margin-top:4px"><span>🛏️ {int(r["Kamar_Tidur"])}</span>'
+        f'<span>🛁 {int(r["Kamar_Mandi"])}</span><span>LT {int(r["Luas_Tanah"])} m²</span>'
+        f'<span>LB {int(r["Luas_Bangunan"])} m²</span></div>'
+        f'{tombol}'
+        '</div>'
+    )
+
+
+# ---------- Muat model dan data ----------
+for berkas in (MODEL_PATH, XGB_PATH, LGBM_PATH, CAT_PATH, IKLAN_PATH):
     if not berkas.exists():
-        st.error(f"File model tidak ditemukan: {berkas.name}. "
-                 "Letakkan di folder yang sama dengan app.py.")
+        st.error(f"File tidak ditemukan: {berkas.name}. Letakkan di folder yang sama dengan app.py.")
         st.stop()
 
 bundle = muat_bundle()
-ref_all = bundle["train_reference"]
+iklan = muat_iklan()
 daftar = bundle["daftar_perumahan"]
 err_kawasan = {r["Perumahan"]: r for r in bundle["error_perumahan"]}
 skor = bundle["skor_final"]
@@ -228,48 +348,74 @@ with tab_prediksi:
         c1, c2 = st.columns(2)
         kt = c1.number_input("Kamar tidur", min_value=1, max_value=20, value=3, step=1)
         km = c2.number_input("Kamar mandi", min_value=1, max_value=20, value=2, step=1)
-        with st.expander("Atur simulasi cicilan KPR"):
-            dp = st.slider("Uang muka (DP, %)", 0, 50, 20, step=5)
-            tenor = st.slider("Tenor (tahun)", 5, 30, 20)
-            bunga = st.slider("Bunga per tahun (%)", 3.0, 12.0, 7.0, step=0.25)
-            st.caption("Asumsi umum untuk simulasi, bukan penawaran bank. Sesuaikan dengan skema KPR yang dipakai.")
         st.caption("Hasil diperbarui otomatis setiap input diubah.")
 
-    ref = ref_all[ref_all["Perumahan"] == perumahan]
+    ref = iklan[iklan["Perumahan"] == perumahan]
+    semua = prediksi_semua(bundle, perumahan, lt, lb, kt, km)
+    estimasi = semua["XGBoost"]
 
     with kanan:
         st.subheader("Hasil estimasi")
-        estimasi = prediksi_rupiah(bundle, perumahan, lt, lb, kt, km)
-        p90 = err_kawasan[perumahan]["P90_Abs_Error"] * bundle["multiplier_rupiah"]
-        cicilan = cicilan_bulanan(estimasi, dp, tenor, bunga)
-
-        st.markdown(kartu_listing(perumahan, estimasi, cicilan, lt, lb, kt, km), unsafe_allow_html=True)
+        st.markdown(kartu_listing(perumahan, estimasi, lt, lb, kt, km), unsafe_allow_html=True)
         st.caption(f"Perkiraan tepatnya {rupiah(estimasi)}")
-        st.write(f"Kisaran wajar: **{miliar(max(estimasi - p90, 0))}** sampai **{miliar(estimasi + p90)}**")
-        st.caption(
-            f"Kisaran memakai galat P90 pada data uji {perumahan} (±{miliar(p90)}). "
-            "Artinya 9 dari 10 prediksi uji meleset tidak lebih dari angka itu. "
-            "Ini patokan kasar, bukan interval statistik terkalibrasi."
-        )
 
         for pesan in cek_rentang(ref, lt, lb, kt, km):
             st.warning(pesan + " Estimasi bisa kurang dapat diandalkan.")
 
-        serupa = cari_pembanding(ref, lt, lb, kt, km)
-        st.markdown("**Listing serupa di data training**")
-        if len(serupa) == 0:
-            st.info("Tidak ada listing dengan spesifikasi mirip (luas ±20%, kamar sama persis) di kawasan ini.")
-        else:
-            st.write(f"{len(serupa)} listing, median penawaran **{miliar(serupa['Harga'].median())}**.")
-            if len(serupa) < 10:
-                st.caption("Jumlah listing serupa kurang dari 10, jadi pembanding ini lemah.")
+        st.markdown("#### Simulasi cicilan KPR")
+        k1, k2, k3 = st.columns(3)
+        dp = k1.slider("Uang muka (%)", 0, 50, 20, step=5)
+        tenor = k2.slider("Tenor (tahun)", 5, 30, 20)
+        bunga = k3.slider("Bunga/tahun (%)", 3.0, 12.0, 7.0, step=0.25)
+        cicilan = cicilan_bulanan(estimasi, dp, tenor, bunga)
+        st.markdown(f'<div class="cicilan">Cicilan mulai Rp {angka_id(cicilan / 1e6, 2)} juta/bulan</div>',
+                    unsafe_allow_html=True)
+        st.caption(f"Pinjaman {rupiah(estimasi * (1 - dp / 100))} untuk {tenor} tahun. "
+                   "Asumsi umum untuk simulasi, bukan penawaran bank.")
 
+    # ---- Perbandingan tiga model ----
+    st.divider()
+    st.subheader("Perbandingan harga dari tiga model")
+    st.caption("Spesifikasi yang sama diprediksi oleh tiga algoritma. XGBoost adalah model utama aplikasi ini.")
+    kolom_model = st.columns(3)
+    for kol, (nama, harga) in zip(kolom_model, semua.items()):
+        kol.markdown(
+            kartu_model(nama, harga, nama == "XGBoost", (harga - estimasi) / estimasi * 100),
+            unsafe_allow_html=True,
+        )
+    selisih_maks = max(semua.values()) - min(semua.values())
+    st.caption(f"Selisih tertinggi dan terendah antar model: {miliar(selisih_maks)}. "
+               "Semakin kecil selisihnya, semakin sepakat ketiga model.")
+
+    # ---- Iklan serupa ----
+    st.divider()
+    st.subheader(f"Iklan dengan spesifikasi mirip di {perumahan}")
+    serupa = cari_pembanding(ref, lt, lb, kt, km)
+    if len(serupa) == 0:
+        st.info("Tidak ada iklan dengan spesifikasi sangat mirip (luas ±20%, kamar sama persis) di kawasan ini. "
+                "Iklan di bawah adalah yang paling mendekati.")
+    else:
+        st.write(f"{len(serupa)} iklan berspesifikasi serupa, median harga penawaran "
+                 f"**{miliar(serupa['Harga'].median())}**.")
+        if len(serupa) < 10:
+            st.caption("Jumlah iklan serupa kurang dari 10, jadi pembanding ini lemah.")
+
+    terdekat = iklan_serupa(iklan, perumahan, lt, lb, kt, km, n=6)
+    baris_iklan = list(terdekat.iterrows())
+    for awal in range(0, len(baris_iklan), 3):
+        kolom_iklan = st.columns(3)
+        for kol, (_, r) in zip(kolom_iklan, baris_iklan[awal:awal + 3]):
+            kol.markdown(kartu_iklan(r, estimasi), unsafe_allow_html=True)
+    st.caption("Diurutkan dari spesifikasi paling mirip. Data iklan diambil 17–18 Desember 2026, jadi iklan bisa "
+               "sudah tidak tersedia atau harganya berubah. Tombol membuka halaman iklan asli di 99.co.")
+
+    # ---- Bandingkan perumahan ----
     st.divider()
     st.subheader("Bandingkan dengan perumahan lain")
     st.caption("Spesifikasi sama persis, hanya kawasannya yang diganti.")
     hasil_banding = []
     for nama in daftar:
-        s = cari_pembanding(ref_all[ref_all["Perumahan"] == nama], lt, lb, kt, km)
+        s = cari_pembanding(iklan[iklan["Perumahan"] == nama], lt, lb, kt, km)
         hasil_banding.append({
             "nama": nama,
             "estimasi": prediksi_rupiah(bundle, nama, lt, lb, kt, km),
@@ -289,18 +435,18 @@ with tab_prediksi:
         tabel_banding = pd.DataFrame({
             "Perumahan": [r["nama"] for r in hasil_banding],
             "Estimasi model (Rp miliar)": [r["estimasi"] / 1e9 for r in hasil_banding],
-            "Listing serupa (jumlah)": [r["n"] for r in hasil_banding],
-            "Median listing serupa (Rp miliar)": [r["median"] for r in hasil_banding],
+            "Iklan serupa (jumlah)": [r["n"] for r in hasil_banding],
+            "Median iklan serupa (Rp miliar)": [r["median"] for r in hasil_banding],
         })
         st.dataframe(
             tabel_banding.style.format({
                 "Estimasi model (Rp miliar)": fmt(2),
-                "Median listing serupa (Rp miliar)": fmt(2),
+                "Median iklan serupa (Rp miliar)": fmt(2),
             }, na_rep="-"),
             hide_index=True, width="stretch",
         )
     st.caption("Selisih antar kawasan belum tentu sebab-akibat: kualitas bangunan, akses, dan fasilitas "
-               "tidak ada di data. Kawasan dengan listing serupa sedikit sebaiknya tidak dijadikan ranking.")
+               "tidak ada di data. Kawasan dengan iklan serupa sedikit sebaiknya tidak dijadikan ranking.")
 
 # ====================== TAB MODEL ======================
 with tab_model:
@@ -310,14 +456,19 @@ with tab_model:
         + ", ".join(daftar) + ". Input: kawasan, luas tanah, luas bangunan, kamar tidur, kamar mandi, "
         "dan rasio luas bangunan terhadap luas tanah. Target: harga penawaran."
     )
+    st.write(
+        "Tiga algoritma (XGBoost, LightGBM, CatBoost) dibandingkan dengan data dan pembagian yang sama. "
+        "XGBoost dipilih karena error validasi silang (RMSE) terendah di antara algoritma yang memenuhi "
+        "kriteria R² ≥ 0,85 dan selisih train–validasi ≤ 0,10. Hasil ketiganya ditampilkan di tab Prediksi harga."
+    )
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("R² data uji", angka_id(skor["R2_Test"], 3))
     m2.metric("Rata-rata meleset (MAE)", f"Rp {angka_id(skor['MAE_Test'] * 1000, 0)} juta")
     m3.metric("MAPE data uji", f"{angka_id(skor['MAPE_%_Test'], 1)}%")
     m4.metric("Prediksi dalam ±20%", f"{angka_id(skor['Dalam_20%_Test'], 1)}%")
-    st.caption("R² tinggi tidak berarti tiap rumah akurat. Untuk satu rumah, perhatikan MAE, kisaran wajar, "
-               "dan jumlah listing serupa.")
+    st.caption("R² tinggi tidak berarti tiap rumah akurat. Untuk satu rumah, perhatikan MAE "
+               "dan jumlah iklan serupa.")
 
     st.markdown("**Train vs test (cek good fitting)**")
     tabel = pd.DataFrame({
@@ -350,13 +501,9 @@ with tab_model:
         "MAE (Rp juta)": ek["MAE"] * 1000,
         "MAPE (%)": ek["MAPE_%"],
         "Dalam ±20% (%)": ek["Dalam_20%"],
-        "Galat P90 (Rp juta)": ek["P90_Abs_Error"] * 1000,
     })
-    st.dataframe(
-        ek_tampil.style.format({"R²": fmt(3), "MAE (Rp juta)": fmt(0), "MAPE (%)": fmt(1),
-                                "Dalam ±20% (%)": fmt(1), "Galat P90 (Rp juta)": fmt(0)}),
-        hide_index=True, width="stretch",
-    )
+    format_kolom = {"R²": fmt(3), "MAE (Rp juta)": fmt(0), "MAPE (%)": fmt(1), "Dalam ±20% (%)": fmt(1)}
+    st.dataframe(ek_tampil.style.format(format_kolom), hide_index=True, width="stretch")
 
     st.markdown("**Batasan**")
     st.markdown(
@@ -365,5 +512,6 @@ with tab_model:
         "- Tidak ada data kondisi, umur, fasilitas, atau alamat unit, sehingga tidak bisa dibedakan antar unit.\n"
         f"- Cakupan: {bundle['scope']}.\n"
         "- Spesifikasi di luar rentang data training akan diprediksi kurang andal.\n"
-        "- Cicilan KPR hanya simulasi dari asumsi DP, tenor, dan bunga yang kamu atur, bukan penawaran bank."
+        "- Cicilan KPR hanya simulasi dari asumsi DP, tenor, dan bunga yang kamu atur, bukan penawaran bank.\n"
+        "- Iklan serupa berasal dari data yang diambil pada Desember 2026 dan bisa sudah tidak tersedia."
     )
