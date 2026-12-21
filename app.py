@@ -373,20 +373,6 @@ with tab_prediksi:
         st.caption(f"Pinjaman {rupiah(estimasi * (1 - dp / 100))} untuk {tenor} tahun. "
                    "Asumsi umum untuk simulasi, bukan penawaran bank.")
 
-    # ---- Perbandingan tiga model ----
-    st.divider()
-    st.subheader("Perbandingan harga dari tiga model")
-    st.caption("Spesifikasi yang sama diprediksi oleh tiga algoritma. XGBoost adalah model utama aplikasi ini.")
-    kolom_model = st.columns(3)
-    for kol, (nama, harga) in zip(kolom_model, semua.items()):
-        kol.markdown(
-            kartu_model(nama, harga, nama == "XGBoost", (harga - estimasi) / estimasi * 100),
-            unsafe_allow_html=True,
-        )
-    selisih_maks = max(semua.values()) - min(semua.values())
-    st.caption(f"Selisih tertinggi dan terendah antar model: {miliar(selisih_maks)}. "
-               "Semakin kecil selisihnya, semakin sepakat ketiga model.")
-
     # ---- Iklan serupa ----
     st.divider()
     st.subheader(f"Iklan dengan spesifikasi mirip di {perumahan}")
@@ -406,8 +392,10 @@ with tab_prediksi:
         kolom_iklan = st.columns(3)
         for kol, (_, r) in zip(kolom_iklan, baris_iklan[awal:awal + 3]):
             kol.markdown(kartu_iklan(r, estimasi), unsafe_allow_html=True)
-    st.caption("Diurutkan dari spesifikasi paling mirip. Data iklan diambil 17–18 Desember 2026, jadi iklan bisa "
-               "sudah tidak tersedia atau harganya berubah. Tombol membuka halaman iklan asli di 99.co.")
+    st.caption("Iklan dipilih dari kemiripan luas tanah, luas bangunan, jumlah kamar tidur, dan jumlah kamar mandi "
+               "di perumahan yang sama, bukan dari fasilitas atau harga hasil prediksi. Data iklan diambil "
+               "17–18 Desember 2026, jadi iklan bisa sudah tidak tersedia atau harganya berubah. "
+               "Tombol membuka halaman iklan asli di 99.co.")
 
     # ---- Bandingkan perumahan ----
     st.divider()
@@ -459,8 +447,22 @@ with tab_model:
     st.write(
         "Tiga algoritma (XGBoost, LightGBM, CatBoost) dibandingkan dengan data dan pembagian yang sama. "
         "XGBoost dipilih karena error validasi silang (RMSE) terendah di antara algoritma yang memenuhi "
-        "kriteria R² ≥ 0,85 dan selisih train–validasi ≤ 0,10. Hasil ketiganya ditampilkan di tab Prediksi harga."
+        "kriteria R² ≥ 0,85 dan selisih train–validasi ≤ 0,10. Hasil ketiganya untuk spesifikasi yang kamu isi "
+        "ada di bawah ini."
     )
+
+    st.markdown("**Perbandingan harga dari tiga model**")
+    st.caption(f"Spesifikasi dari isian terakhir di tab Prediksi harga: {perumahan}, LT {lt} m², LB {lb} m², "
+               f"{kt} kamar tidur, {km} kamar mandi. XGBoost adalah model utama aplikasi ini.")
+    kolom_model = st.columns(3)
+    for kol, (nama, harga) in zip(kolom_model, semua.items()):
+        kol.markdown(
+            kartu_model(nama, harga, nama == "XGBoost", (harga - estimasi) / estimasi * 100),
+            unsafe_allow_html=True,
+        )
+    selisih_maks = max(semua.values()) - min(semua.values())
+    st.caption(f"Selisih tertinggi dan terendah antar model: {miliar(selisih_maks)}. "
+               "Semakin kecil selisihnya, semakin sepakat ketiga model.")
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("R² data uji", angka_id(skor["R2_Test"], 3))
