@@ -4,13 +4,14 @@ Aplikasi web untuk memperkirakan **harga penawaran rumah** di lima perumahan Ban
 
 ## Fitur
 
+- **Beranda** dengan banner sambutan dan tombol menuju halaman prediksi.
 - **Prediksi harga langsung.** Ubah spesifikasi, hasil estimasi ikut berubah.
 - **Simulasi cicilan KPR** tepat di bawah harga, dengan uang muka, tenor, dan bunga yang bisa diatur sendiri.
-- **Perbandingan tiga model.** Spesifikasi yang sama diprediksi oleh XGBoost (model utama), LightGBM, dan CatBoost.
-- **Iklan dengan spesifikasi mirip.** Menampilkan iklan asli dari data, lengkap dengan harga, lokasi, dan tombol ke halaman iklannya di 99.co.
+- **Perbandingan tiga model** (di tab Di balik prediksi). Spesifikasi yang sama diprediksi oleh XGBoost (model utama), LightGBM, dan CatBoost.
+- **Iklan serupa.** Enam iklan dengan spesifikasi paling mirip dan tiga iklan dengan harga paling dekat ke estimasi, lengkap dengan harga, lokasi, dan tombol ke halaman iklannya di 99.co.
 - **Perbandingan antar perumahan.** Spesifikasi sama, kawasan berbeda, lengkap dengan selisihnya.
 - **Peringatan di luar rentang data.** Aplikasi memberi tahu jika input tidak lazim untuk kawasan tersebut.
-- **Halaman transparansi model.** Metrik train vs test, hasil validasi silang, dan error per kawasan ditampilkan terbuka.
+- **Halaman Di balik prediksi.** Metrik train vs test, hasil validasi silang, dan error per kawasan ditampilkan terbuka.
 
 ## Data
 
@@ -35,7 +36,7 @@ Tiga algoritma (XGBoost, LightGBM, CatBoost) dibandingkan dengan baseline median
 | MAPE | 12,0% | 16,1% |
 | Prediksi dalam ±20% dari harga asli | 84,0% | 71,4% |
 
-Validasi silang pada data latih: R² 0,885 dengan selisih train–validasi 0,072. Selisih R² train–test sebesar 0,030 menunjukkan model tidak overfitting berat. Di data uji, LightGBM (R² 0,926) dan CatBoost (R² 0,916) memberi hasil yang mirip dengan XGBoost. Detail per kawasan ada di tab **Tentang model** pada aplikasi.
+Validasi silang pada data latih: R² 0,885 dengan selisih train–validasi 0,072. Selisih R² train–test sebesar 0,030 menunjukkan model tidak overfitting berat. Di data uji, LightGBM (R² 0,926) dan CatBoost (R² 0,916) memberi hasil yang mirip dengan XGBoost. Detail per kawasan ada di tab **Di balik prediksi** pada aplikasi.
 
 ## Batasan
 
