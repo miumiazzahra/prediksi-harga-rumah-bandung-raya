@@ -712,8 +712,9 @@ with tab_model:
         st.dataframe(tabel.style.format({"Train": fmt(3), "Test": fmt(3)}),
                      hide_index=True, width="stretch")
         st.write(
-            f"Selisih R² train–test {angka_id(skor['Gap_R2'], 3)}. Model belajar dengan baik di data latih "
-            "dan hasilnya tetap tinggi di data uji, jadi tidak terindikasi overfitting berat."
+            f"Good fit berdasarkan R²: {angka_id(skor['R2_Train'], 3)} pada data latih dan "
+            f"{angka_id(skor['R2_Test'], 3)} pada data uji (selisih {angka_id(skor['Gap_R2'], 3)}). "
+            "Seperti model pada umumnya, error pada data uji lebih besar daripada data latih."
         )
         cv = bundle["skor_cv"]
         st.markdown("**Validasi silang 5 lipatan (data training)**")
