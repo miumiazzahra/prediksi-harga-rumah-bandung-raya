@@ -1,6 +1,7 @@
 """Estimasi harga penawaran rumah Bandung Raya (XGBoost, LightGBM, CatBoost; data listing 99.co)."""
 
 import html
+import json
 import warnings
 from pathlib import Path
 
@@ -40,6 +41,7 @@ XGB_PATH = BASE / "model_xgb.json"
 LGBM_PATH = BASE / "model_lgbm.txt"
 CAT_PATH = BASE / "model_catboost.cbm"
 IKLAN_PATH = BASE / "data_iklan.csv"
+INFO_PATH = BASE / "info_model.json"
 
 BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
 
@@ -111,6 +113,40 @@ CSS_STATIS = """
 .stApp .bh a.tautan { color: #fff !important; margin-left: 14px; font-size: 14px; font-weight: 600;
                       text-decoration: none; cursor: pointer; }
 .stApp .bh a.tautan:hover { text-decoration: underline; }
+
+.stat, .sorot, .waspada, .kartu-fitur, .srow, .brow { font-family: 'Inter', sans-serif; }
+.stat { background: #fff; border: 1px solid var(--garis); border-radius: 16px; padding: 16px 18px;
+        box-shadow: 0 2px 10px var(--bayang); height: 100%; }
+.stat .sv { font-size: 1.35rem; font-weight: 700; color: var(--dipilih); }
+.stat .sl { color: var(--muted); font-size: .85rem; margin-top: 4px; }
+.sorot { background: var(--lembut); border-radius: 16px; padding: 22px 26px; display: flex; gap: 28px;
+         align-items: center; flex-wrap: wrap; box-shadow: 0 2px 10px var(--bayang); }
+.sorot .besar { font-size: 3.2rem; font-weight: 800; color: var(--dipilih); line-height: 1; }
+.sorot .jd { font-weight: 700; color: var(--dipilih); font-size: 1.15rem; margin-bottom: 6px; }
+.sorot .tx { color: var(--teks); font-size: .95rem; margin-top: 3px; }
+.waspada { background: var(--chipbg); color: var(--chipfg); border-radius: 16px; padding: 16px 20px; margin-top: 14px; }
+.waspada b { display: block; margin-bottom: 4px; }
+.kartu-fitur { background: #fff; border: 1px solid var(--garis); border-radius: 16px; padding: 20px 22px;
+               box-shadow: 0 2px 10px var(--bayang); }
+.kartu-fitur .jd { font-weight: 700; color: var(--dipilih); font-size: 1.15rem; margin-bottom: 12px; }
+.kartu-fitur .cat { color: var(--muted); font-size: .85rem; margin-top: 14px; }
+.srow { display: flex; justify-content: space-between; gap: 12px; padding: 12px 4px;
+        border-bottom: 1px solid var(--garis); color: var(--teks); font-size: .95rem; }
+.srow span:first-child { color: var(--muted); }
+.srow b { color: var(--teks); }
+.brow { display: grid; grid-template-columns: 150px 1fr 96px; gap: 12px; align-items: center; margin: 12px 0; }
+.blabel { color: var(--teks); font-size: .92rem; }
+.blabel.tebal { font-weight: 700; }
+.bsub { color: var(--muted); font-size: .78rem; font-weight: 400; }
+.btrk { background: var(--lembut); border-radius: 999px; height: 12px; overflow: hidden; }
+.bfil { height: 12px; border-radius: 999px; background: var(--primer); }
+.bfil.pudar { opacity: .5; }
+.bfil.utama { background: var(--dipilih); }
+.bnil { font-weight: 700; color: var(--dipilih); font-size: .9rem; white-space: nowrap; }
+@media (max-width: 600px) {
+  .brow { grid-template-columns: 96px 1fr 92px; gap: 8px; }
+  .sorot { padding: 18px; gap: 14px; } .sorot .besar { font-size: 2.5rem; }
+}
 @media (max-width: 830px) { .bh { padding: 30px; } .bh svg.ilus { width: 51%; } }
 @media (max-width: 600px) {
   .bh { padding: 25px 22px 170px; min-height: 0; }
@@ -398,6 +434,31 @@ HERO_BERANDA = (
 )
 
 
+@st.cache_data
+def muat_info():
+    """Info tambahan model (pentingnya fitur, perbandingan tiga model). Kosong jika file tidak ada."""
+    try:
+        return json.loads(INFO_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def baris_batang(label, sub, nilai_teks, persen, gaya="penuh"):
+    """Satu baris grafik batang horizontal. gaya: penuh, pudar, atau utama."""
+    kelas_fil = {"penuh": "", "pudar": " pudar", "utama": " utama"}[gaya]
+    kelas_lbl = " tebal" if gaya == "utama" else ""
+    sub_html = f'<div class="bsub">{html.escape(sub)}</div>' if sub else ""
+    return (
+        f'<div class="brow"><div class="blabel{kelas_lbl}">{html.escape(label)}{sub_html}</div>'
+        f'<div class="btrk"><div class="bfil{kelas_fil}" style="width:{max(persen, 3):.1f}%"></div></div>'
+        f'<div class="bnil">{nilai_teks}</div></div>'
+    )
+
+
+def baris_spesifikasi(label, nilai):
+    return f'<div class="srow"><span>{html.escape(label)}</span><b>{html.escape(nilai)}</b></div>'
+
+
 # ---------- Muat model dan data ----------
 for berkas in (MODEL_PATH, XGB_PATH, LGBM_PATH, CAT_PATH, IKLAN_PATH):
     if not berkas.exists():
@@ -406,6 +467,7 @@ for berkas in (MODEL_PATH, XGB_PATH, LGBM_PATH, CAT_PATH, IKLAN_PATH):
 
 bundle = muat_bundle()
 iklan = muat_iklan()
+info = muat_info()
 daftar = bundle["daftar_perumahan"]
 err_kawasan = {r["Perumahan"]: r for r in bundle["error_perumahan"]}
 skor = bundle["skor_final"]
@@ -413,7 +475,7 @@ skor = bundle["skor_final"]
 # ---------- Header ----------
 st.markdown(f'<div class="brand">{LOGO}<span>Hunian Bandung Raya</span></div>', unsafe_allow_html=True)
 
-tab_beranda, tab_prediksi, tab_model = st.tabs(["Beranda", "Prediksi harga", "Di balik prediksi"])
+tab_beranda, tab_prediksi, tab_model = st.tabs(["Beranda", "Prediksi harga", "Models"])
 
 # ====================== TAB BERANDA ======================
 with tab_beranda:
@@ -439,7 +501,6 @@ with tab_prediksi:
         c1, c2 = st.columns(2)
         kt = c1.number_input("Kamar tidur", min_value=1, max_value=20, value=3, step=1)
         km = c2.number_input("Kamar mandi", min_value=1, max_value=20, value=2, step=1)
-        st.caption("Hasil diperbarui otomatis setiap input diubah.")
 
     ref = iklan[iklan["Perumahan"] == perumahan]
     semua = prediksi_semua(bundle, perumahan, lt, lb, kt, km)
@@ -448,8 +509,7 @@ with tab_prediksi:
     with kanan:
         st.subheader("Hasil estimasi")
         st.markdown(kartu_listing(perumahan, estimasi, lt, lb, kt, km), unsafe_allow_html=True)
-        st.caption(f"Perkiraan tepatnya {rupiah(estimasi)}. Ini estimasi harga penawaran, "
-                   "bukan harga transaksi dan bukan penilaian resmi.")
+        st.caption(f"Perkiraan tepatnya {rupiah(estimasi)}")
 
         for pesan in cek_rentang(ref, lt, lb, kt, km):
             st.warning(pesan + " Estimasi bisa kurang dapat diandalkan.")
@@ -462,8 +522,6 @@ with tab_prediksi:
         cicilan = cicilan_bulanan(estimasi, dp, tenor, bunga)
         st.markdown(f'<div class="cicilan">Cicilan mulai Rp {angka_id(cicilan / 1e6, 2)} juta/bulan</div>',
                     unsafe_allow_html=True)
-        st.caption(f"Pinjaman {rupiah(estimasi * (1 - dp / 100))} untuk {tenor} tahun. "
-                   "Asumsi umum untuk simulasi, bukan penawaran bank.")
 
     # ---- Iklan serupa ----
     st.divider()
@@ -475,27 +533,17 @@ with tab_prediksi:
     else:
         st.write(f"{len(serupa)} iklan berspesifikasi serupa, median harga penawaran "
                  f"**{miliar(serupa['Harga'].median())}**.")
-        if len(serupa) < 10:
-            st.caption("Jumlah iklan serupa kurang dari 10, jadi pembanding ini lemah.")
 
     terdekat = iklan_serupa(iklan, perumahan, lt, lb, kt, km, n=6)
     tampilkan_iklan(terdekat, estimasi)
 
     st.markdown("#### Iklan dengan harga mendekati estimasi")
-    st.caption(f"Tiga iklan di {perumahan} yang harganya paling dekat dengan estimasi {harga_ringkas(estimasi)}, "
-               "apa pun spesifikasinya.")
     harga_dekat = iklan_harga_dekat(iklan, perumahan, estimasi, set(terdekat["Link"]), n=3)
     tampilkan_iklan(harga_dekat, estimasi)
-
-    st.caption("Enam iklan pertama dipilih dari kemiripan luas tanah, luas bangunan, jumlah kamar tidur, dan jumlah "
-               "kamar mandi di perumahan yang sama. Tiga iklan terakhir dipilih dari kedekatan harga dengan estimasi. "
-               "Fasilitas tidak dipakai karena tidak ada di data. Data iklan diambil 17–18 Desember 2026, jadi iklan "
-               "bisa sudah tidak tersedia atau harganya berubah. Tombol membuka halaman iklan asli di 99.co.")
 
     # ---- Bandingkan perumahan ----
     st.divider()
     st.subheader("Bandingkan dengan perumahan lain")
-    st.caption("Spesifikasi sama persis, hanya kawasannya yang diganti.")
     hasil_banding = []
     for nama in daftar:
         s = cari_pembanding(iklan[iklan["Perumahan"] == nama], lt, lb, kt, km)
@@ -529,87 +577,202 @@ with tab_prediksi:
             hide_index=True, width="stretch",
         )
 
-# ====================== TAB MODEL ======================
+# ====================== TAB MODELS ======================
 with tab_model:
-    st.subheader(f"Model: {bundle['nama_model']}")
-    st.write(
-        "Model dilatih dari listing rumah dijual di 99.co (diambil 17–18 Desember 2026) untuk lima kawasan: "
-        + ", ".join(daftar) + ". Input: kawasan, luas tanah, luas bangunan, kamar tidur, kamar mandi, "
-        "dan rasio luas bangunan terhadap luas tanah. Target: harga penawaran."
-    )
-    st.write(
-        "Tiga algoritma (XGBoost, LightGBM, CatBoost) dibandingkan dengan data dan pembagian yang sama. "
-        "XGBoost dipilih karena error validasi silang (RMSE) terendah di antara algoritma yang memenuhi "
-        "kriteria R² ≥ 0,85 dan selisih train–validasi ≤ 0,10. Hasil ketiganya untuk spesifikasi yang kamu isi "
-        "ada di bawah ini."
+    st.markdown(
+        '<div class="hero">'
+        '<div class="judul">Bagaimana kami memperkirakan harga rumah?</div>'
+        '<div class="garis"></div>'
+        '<p class="sub">Model mempelajari harga yang tercantum di iklan rumah. Saat kamu memasukkan spesifikasi, '
+        'model memperkirakan harga penawaran untuk rumah serupa di kawasan pilihanmu.</p>'
+        '</div>',
+        unsafe_allow_html=True,
     )
 
-    st.markdown("**Perbandingan harga dari tiga model**")
-    st.caption(f"Spesifikasi dari isian terakhir di tab Prediksi harga: {perumahan}, LT {lt} m², LB {lb} m², "
-               f"{kt} kamar tidur, {km} kamar mandi. XGBoost adalah model utama aplikasi ini.")
-    kolom_model = st.columns(3)
-    for kol, (nama, harga) in zip(kolom_model, semua.items()):
+    # ---- 1. Data di balik prediksi ----
+    st.subheader("Data di balik prediksi")
+    daftar_stat = [
+        ("99.co", "Sumber iklan"),
+        (f"{len(daftar)} kawasan", "Di Bandung Raya"),
+        (f"{len(bundle['fitur_model'])} fitur", "Informasi tentang rumah"),
+        (bundle["nama_model"], "Model utama"),
+    ]
+    for kol, (nilai, ket) in zip(st.columns(4), daftar_stat):
+        kol.markdown(f'<div class="stat"><div class="sv">{html.escape(nilai)}</div>'
+                     f'<div class="sl">{ket}</div></div>', unsafe_allow_html=True)
+    st.caption("Iklan dikumpulkan pada 17–18 Desember 2026. Harga transaksi akhir bisa berbeda dari harga iklan.")
+
+    # ---- 2. Apa yang memengaruhi estimasi ----
+    st.subheader("Apa yang memengaruhi estimasi harga?")
+    st.write("Kamu mengisi lima informasi. Sistem menghitung satu fitur tambahan dari luas bangunan dan luas tanah.")
+    kiri_m, kanan_m = st.columns([1, 1.1], gap="large")
+    with kiri_m:
+        st.markdown(
+            baris_spesifikasi("Kawasan", perumahan)
+            + baris_spesifikasi("Luas tanah", f"{lt} m²")
+            + baris_spesifikasi("Luas bangunan", f"{lb} m²")
+            + baris_spesifikasi("Kamar tidur", str(kt))
+            + baris_spesifikasi("Kamar mandi", str(km))
+            + baris_spesifikasi("Rasio bangunan terhadap tanah", f"{lb} ÷ {lt} = {angka_id(lb / lt, 2)}"),
+            unsafe_allow_html=True,
+        )
+    with kanan_m:
+        pentingnya = info.get("pentingnya_fitur")
+        if pentingnya:
+            maks = max(d["naik_mae_juta"] for d in pentingnya) or 1
+            batang = "".join(
+                baris_batang(d["fitur"], "", f"+Rp {angka_id(d['naik_mae_juta'], 0)} jt",
+                             d["naik_mae_juta"] / maks * 100)
+                for d in pentingnya
+            )
+            st.markdown(
+                '<div class="kartu-fitur"><div class="jd">Seberapa penting tiap fitur?</div>' + batang +
+                '<div class="cat">Batang lebih panjang berarti kesalahan prediksi naik lebih besar ketika nilai '
+                'fitur itu diacak. Dihitung pada iklan uji.</div></div>',
+                unsafe_allow_html=True,
+            )
+
+    # ---- 3. Seberapa dekat prediksi ----
+    st.subheader("Seberapa dekat prediksi dengan harga iklan?")
+    n_uji = info.get("n_uji", int(sum(r["N_Test"] for r in bundle["error_perumahan"])))
+    st.write(f"Kami menguji model pada {n_uji} iklan yang disisihkan dari proses pelatihan.")
+    d20 = skor["Dalam_20%_Test"]
+    st.markdown(
+        '<div class="sorot">'
+        f'<div class="besar">{angka_id(d20, 1)}%</div>'
+        '<div>'
+        f'<div class="jd">Sekitar {round(d20 / 10)} dari 10 prediksi meleset paling jauh 20%.</div>'
+        '<div class="tx">Untuk iklan seharga Rp3 miliar, selisih 20% berarti Rp600 juta.</div>'
+        '<div class="tx">Prediksi antara Rp2,4 miliar dan Rp3,6 miliar masuk rentang tersebut.</div>'
+        '</div></div>',
+        unsafe_allow_html=True,
+    )
+    st.write("")
+    kartu_metrik = [
+        (f"Rp{angka_id(skor['MAE_Test'] * 1000, 0)} juta", "Selisih rata-rata (MAE)",
+         "Rata-rata jarak antara prediksi dan harga iklan dalam rupiah."),
+        (f"{angka_id(skor['MAPE_%_Test'], 1)}%", "Kesalahan rata-rata (MAPE)",
+         "Rata-rata selisih persentase terhadap harga setiap iklan."),
+        (angka_id(skor["R2_Test"], 3), "Koefisien determinasi (R²)",
+         f"Model menjelaskan {angka_id(skor['R2_Test'] * 100, 1)}% variasi harga iklan pada data uji."),
+    ]
+    for kol, (nilai, judul, ket) in zip(st.columns(3), kartu_metrik):
+        kol.markdown(f'<div class="stat"><div class="sv">{nilai}</div>'
+                     f'<div style="font-weight:700;color:var(--teks);margin-top:6px">{judul}</div>'
+                     f'<div class="sl">{ket}</div></div>', unsafe_allow_html=True)
+
+    # ---- 4. Per kawasan ----
+    st.subheader("Di kawasan mana prediksi paling mendekati harga iklan?")
+    st.write("Semakin pendek batangnya, semakin kecil rata-rata kesalahan persentase prediksi di kawasan itu.")
+    urut = sorted(bundle["error_perumahan"], key=lambda r: r["MAPE_%"])
+    maks_mape = max(r["MAPE_%"] for r in urut)
+    st.markdown(
+        '<div class="kartu-fitur">' + "".join(
+            baris_batang(r["Perumahan"], f"{int(r['N_Test'])} iklan uji", f"{angka_id(r['MAPE_%'], 1)}%",
+                         r["MAPE_%"] / maks_mape * 100, "utama" if i == 0 else "pudar")
+            for i, r in enumerate(urut)
+        ) + '</div>',
+        unsafe_allow_html=True,
+    )
+    selisih_poin = urut[-1]["MAPE_%"] - urut[0]["MAPE_%"]
+    st.markdown(
+        '<div class="sorot" style="margin-top:14px"><div>'
+        f'<div class="jd">{html.escape(urut[0]["Perumahan"])} memiliki kesalahan rata-rata terendah, '
+        f'yaitu {angka_id(urut[0]["MAPE_%"], 1)}%.</div>'
+        f'<div class="tx">Selisihnya {angka_id(selisih_poin, 1)} poin persentase dari '
+        f'{html.escape(urut[-1]["Perumahan"])}, kawasan dengan kesalahan tertinggi.</div>'
+        '</div></div>',
+        unsafe_allow_html=True,
+    )
+
+    # ---- 5. Tiga model ----
+    st.subheader("Bagaimana hasil tiga model untuk rumah yang sama?")
+    st.write(f"{perumahan}  •  LT {lt} m²  •  LB {lb} m²  •  {kt} kamar tidur  •  {km} kamar mandi")
+    for kol, (nama, harga) in zip(st.columns(3), semua.items()):
         kol.markdown(
             kartu_model(nama, harga, nama == "XGBoost", (harga - estimasi) / estimasi * 100),
             unsafe_allow_html=True,
         )
     selisih_maks = max(semua.values()) - min(semua.values())
-    st.caption(f"Selisih tertinggi dan terendah antar model: {miliar(selisih_maks)}. "
-               "Semakin kecil selisihnya, semakin sepakat ketiga model.")
+    st.caption(f"Harga dibulatkan. Selisih estimasi tertinggi dan terendah sekitar Rp{angka_id(selisih_maks / 1e6, 0)} juta.")
 
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("R² data uji", angka_id(skor["R2_Test"], 3))
-    m2.metric("Rata-rata meleset (MAE)", f"Rp {angka_id(skor['MAE_Test'] * 1000, 0)} juta")
-    m3.metric("MAPE data uji", f"{angka_id(skor['MAPE_%_Test'], 1)}%")
-    m4.metric("Prediksi dalam ±20%", f"{angka_id(skor['Dalam_20%_Test'], 1)}%")
-    st.caption("R² tinggi tidak berarti tiap rumah akurat. Untuk satu rumah, perhatikan MAE "
-               "dan jumlah iklan serupa.")
+    with st.expander("Bagaimana kami memilih model utama?"):
+        st.write(
+            "Tiga algoritma (XGBoost, LightGBM, CatBoost) diuji dengan data dan pembagian yang sama. "
+            "Model utama dipilih sebelum melihat data uji, lewat validasi silang 5 lipatan: skornya harus "
+            "R² ≥ 0,85 dengan selisih skor latih dan validasi ≤ 0,10, lalu dipilih yang kesalahannya (RMSE) paling kecil."
+        )
+        banding = info.get("perbandingan_model")
+        if banding:
+            tabel_model = pd.DataFrame([
+                {"Model": nama,
+                 "R² validasi": v["R2_CV"], "RMSE validasi (Rp juta)": v["RMSE_CV"] * 1000,
+                 "R² uji": v["R2_Test"], "MAE uji (Rp juta)": v["MAE_Test"] * 1000}
+                for nama, v in banding.items()
+            ])
+            st.dataframe(
+                tabel_model.style.format({"R² validasi": fmt(3), "RMSE validasi (Rp juta)": fmt(0),
+                                          "R² uji": fmt(3), "MAE uji (Rp juta)": fmt(0)}),
+                hide_index=True, width="stretch",
+            )
+            st.write("XGBoost memiliki kesalahan validasi terkecil, jadi dipilih sebagai model utama. "
+                     "Pada data uji ketiganya hasilnya hampir sama.")
 
-    st.markdown("**Train vs test (cek good fitting)**")
-    tabel = pd.DataFrame({
-        "Metrik": ["R²", "MAE (Rp miliar)", "RMSE (Rp miliar)", "MAPE (%)", "Dalam ±20% (%)"],
-        "Train": [skor["R2_Train"], skor["MAE_Train"], skor["RMSE_Train"],
-                  skor["MAPE_%_Train"], skor["Dalam_20%_Train"]],
-        "Test": [skor["R2_Test"], skor["MAE_Test"], skor["RMSE_Test"],
-                 skor["MAPE_%_Test"], skor["Dalam_20%_Test"]],
-    })
-    st.dataframe(tabel.style.format({"Train": fmt(3), "Test": fmt(3)}),
-                 hide_index=True, width="stretch")
-    st.write(
-        f"Selisih R² train–test {angka_id(skor['Gap_R2'], 3)}. Model belajar dengan baik di data latih "
-        "dan hasilnya tetap tinggi di data uji, jadi tidak terindikasi overfitting berat. "
-        "Error pada data uji tetap lebih besar daripada data latih, wajar untuk data yang belum pernah dilihat."
-    )
+    with st.expander("Lihat hasil validasi silang dan pengujian"):
+        st.markdown("**Train vs test (cek good fitting)**")
+        tabel = pd.DataFrame({
+            "Metrik": ["R²", "MAE (Rp miliar)", "RMSE (Rp miliar)", "MAPE (%)", "Dalam ±20% (%)"],
+            "Train": [skor["R2_Train"], skor["MAE_Train"], skor["RMSE_Train"],
+                      skor["MAPE_%_Train"], skor["Dalam_20%_Train"]],
+            "Test": [skor["R2_Test"], skor["MAE_Test"], skor["RMSE_Test"],
+                     skor["MAPE_%_Test"], skor["Dalam_20%_Test"]],
+        })
+        st.dataframe(tabel.style.format({"Train": fmt(3), "Test": fmt(3)}),
+                     hide_index=True, width="stretch")
+        st.write(
+            f"Selisih R² train–test {angka_id(skor['Gap_R2'], 3)}. Model belajar dengan baik di data latih "
+            "dan hasilnya tetap tinggi di data uji, jadi tidak terindikasi overfitting berat."
+        )
+        cv = bundle["skor_cv"]
+        st.markdown("**Validasi silang 5 lipatan (data training)**")
+        st.write(f"R² {angka_id(cv['R2_CV'], 3)} · MAE Rp {angka_id(cv['MAE_CV'] * 1000, 0)} juta · "
+                 f"RMSE Rp {angka_id(cv['RMSE_CV'] * 1000, 0)} juta · selisih R² train–validasi "
+                 f"{angka_id(cv['Gap_CV_R2'], 3)}")
+        st.markdown("**Error per kawasan (data uji)**")
+        ek = pd.DataFrame(bundle["error_perumahan"])
+        ek_tampil = pd.DataFrame({
+            "Perumahan": ek["Perumahan"],
+            "Jumlah data uji": ek["N_Test"],
+            "R²": ek["R2"],
+            "MAE (Rp juta)": ek["MAE"] * 1000,
+            "MAPE (%)": ek["MAPE_%"],
+            "Dalam ±20% (%)": ek["Dalam_20%"],
+        })
+        format_kolom = {"R²": fmt(3), "MAE (Rp juta)": fmt(0), "MAPE (%)": fmt(1), "Dalam ±20% (%)": fmt(1)}
+        st.dataframe(ek_tampil.style.format(format_kolom), hide_index=True, width="stretch")
+        st.markdown("**Detail teknis**")
+        st.write("Parameter XGBoost terpilih:", {k.replace("model__", ""): v for k, v in bundle["params"].items()})
+        st.write("Versi library saat model dilatih:", bundle["versi"])
 
-    cv = bundle["skor_cv"]
-    st.markdown("**Validasi silang 5 lipatan (data training)**")
-    st.write(f"R² {angka_id(cv['R2_CV'], 3)} · MAE Rp {angka_id(cv['MAE_CV'] * 1000, 0)} juta · "
-             f"RMSE Rp {angka_id(cv['RMSE_CV'] * 1000, 0)} juta · selisih R² train–validasi "
-             f"{angka_id(cv['Gap_CV_R2'], 3)}")
-
-    st.markdown("**Error per kawasan (data uji)**")
-    ek = pd.DataFrame(bundle["error_perumahan"])
-    ek_tampil = pd.DataFrame({
-        "Perumahan": ek["Perumahan"],
-        "Jumlah data uji": ek["N_Test"],
-        "R²": ek["R2"],
-        "MAE (Rp juta)": ek["MAE"] * 1000,
-        "MAPE (%)": ek["MAPE_%"],
-        "Dalam ±20% (%)": ek["Dalam_20%"],
-    })
-    format_kolom = {"R²": fmt(3), "MAE (Rp juta)": fmt(0), "MAPE (%)": fmt(1), "Dalam ±20% (%)": fmt(1)}
-    st.dataframe(ek_tampil.style.format(format_kolom), hide_index=True, width="stretch")
-
-    st.markdown("**Batasan**")
     st.markdown(
-        "- Ini estimasi **harga penawaran** saat data diambil, bukan harga transaksi dan bukan prediksi harga masa depan.\n"
-        "- Data satu sumber (99.co) dan hanya dua hari pengambilan.\n"
-        "- Tidak ada data kondisi, umur, fasilitas, atau alamat unit, sehingga tidak bisa dibedakan antar unit.\n"
-        f"- Cakupan: {bundle['scope']}.\n"
-        "- Spesifikasi di luar rentang data training akan diprediksi kurang andal.\n"
-        "- Cicilan KPR hanya simulasi dari asumsi DP, tenor, dan bunga yang kamu atur, bukan penawaran bank.\n"
-        "- Iklan serupa berasal dari data yang diambil pada Desember 2026 dan bisa sudah tidak tersedia."
+        '<div class="waspada"><b>Kapan perlu lebih berhati-hati?</b>'
+        '<div>Model belum memperhitungkan kondisi bangunan, umur rumah, fasilitas, atau alamat persisnya.</div>'
+        '<div>Gunakan estimasi sebagai acuan harga penawaran saat data dikumpulkan. Harga di masa depan bisa berbeda.</div>'
+        '</div>',
+        unsafe_allow_html=True,
     )
+    with st.expander("Semua batasan model"):
+        st.markdown(
+            "- Ini estimasi **harga penawaran** saat data diambil, bukan harga transaksi dan bukan prediksi harga masa depan.\n"
+            "- Data satu sumber (99.co) dan hanya dua hari pengambilan.\n"
+            "- Tidak ada data kondisi, umur, fasilitas, atau alamat unit, sehingga tidak bisa dibedakan antar unit.\n"
+            f"- Cakupan: {bundle['scope']}.\n"
+            "- Spesifikasi di luar rentang data training akan diprediksi kurang andal.\n"
+            "- Cicilan KPR hanya simulasi dari asumsi DP, tenor, dan bunga yang kamu atur, bukan penawaran bank.\n"
+            "- Iklan serupa berasal dari data yang diambil pada Desember 2026 dan bisa sudah tidak tersedia."
+        )
+
+
 # ---------- Tombol di Beranda: pindah ke tab yang dituju ----------
 SKRIP_NAV = """
 <script>
