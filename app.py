@@ -600,7 +600,6 @@ with tab_model:
     for kol, (nilai, ket) in zip(st.columns(4), daftar_stat):
         kol.markdown(f'<div class="stat"><div class="sv">{html.escape(nilai)}</div>'
                      f'<div class="sl">{ket}</div></div>', unsafe_allow_html=True)
-    st.caption("Iklan dikumpulkan pada 17–18 Desember 2026. Harga transaksi akhir bisa berbeda dari harga iklan.")
 
     # ---- 2. Apa yang memengaruhi estimasi ----
     st.subheader("Apa yang memengaruhi estimasi harga?")
@@ -694,7 +693,6 @@ with tab_model:
             unsafe_allow_html=True,
         )
     selisih_maks = max(semua.values()) - min(semua.values())
-    st.caption(f"Harga dibulatkan. Selisih estimasi tertinggi dan terendah sekitar Rp{angka_id(selisih_maks / 1e6, 0)} juta.")
 
     with st.expander("Bagaimana kami memilih model utama?"):
         st.write(
@@ -750,28 +748,6 @@ with tab_model:
         })
         format_kolom = {"R²": fmt(3), "MAE (Rp juta)": fmt(0), "MAPE (%)": fmt(1), "Dalam ±20% (%)": fmt(1)}
         st.dataframe(ek_tampil.style.format(format_kolom), hide_index=True, width="stretch")
-        st.markdown("**Detail teknis**")
-        st.write("Parameter XGBoost terpilih:", {k.replace("model__", ""): v for k, v in bundle["params"].items()})
-        st.write("Versi library saat model dilatih:", bundle["versi"])
-
-    st.markdown(
-        '<div class="waspada"><b>Kapan perlu lebih berhati-hati?</b>'
-        '<div>Model belum memperhitungkan kondisi bangunan, umur rumah, fasilitas, atau alamat persisnya.</div>'
-        '<div>Gunakan estimasi sebagai acuan harga penawaran saat data dikumpulkan. Harga di masa depan bisa berbeda.</div>'
-        '</div>',
-        unsafe_allow_html=True,
-    )
-    with st.expander("Semua batasan model"):
-        st.markdown(
-            "- Ini estimasi **harga penawaran** saat data diambil, bukan harga transaksi dan bukan prediksi harga masa depan.\n"
-            "- Data satu sumber (99.co) dan hanya dua hari pengambilan.\n"
-            "- Tidak ada data kondisi, umur, fasilitas, atau alamat unit, sehingga tidak bisa dibedakan antar unit.\n"
-            f"- Cakupan: {bundle['scope']}.\n"
-            "- Spesifikasi di luar rentang data training akan diprediksi kurang andal.\n"
-            "- Cicilan KPR hanya simulasi dari asumsi DP, tenor, dan bunga yang kamu atur, bukan penawaran bank.\n"
-            "- Iklan serupa berasal dari data yang diambil pada Desember 2026 dan bisa sudah tidak tersedia."
-        )
-
 
 # ---------- Tombol di Beranda: pindah ke tab yang dituju ----------
 SKRIP_NAV = """
