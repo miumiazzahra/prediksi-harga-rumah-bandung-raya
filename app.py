@@ -1,5 +1,6 @@
 """Estimasi harga penawaran rumah Bandung Raya (XGBoost, LightGBM, CatBoost; data listing 99.co)."""
 
+import base64
 import html
 import json
 import warnings
@@ -100,7 +101,9 @@ CSS_STATIS = """
 .brand span { font-weight: 750; font-size: 1.2rem; color: var(--hero1); letter-spacing: -.5px; }
 .bh { position: relative; overflow: hidden; border-radius: 24px; padding: 44px 48px; min-height: 400px;
       background: linear-gradient(110deg, var(--hero1), var(--hero2)); color: #fff; }
-.bh svg.ilus { position: absolute; right: 0; bottom: 0; height: 100%; width: 53%; }
+.bh img.ilus { position: absolute; right: 0; bottom: 0; height: 100%; width: 53%; object-fit: cover;
+               object-position: 80% 100%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%);
+               mask-image: linear-gradient(90deg, transparent, #000 22%); }
 .bh .salin { position: relative; max-width: 53%; }
 .bh .alis { font-size: 11px; font-weight: 700; letter-spacing: 1.7px; text-transform: uppercase; color: var(--aksen); }
 .bh .judul2 { font-size: clamp(34px, 3.8vw, 53px); line-height: 1.09; letter-spacing: -2px; font-weight: 800;
@@ -147,10 +150,10 @@ CSS_STATIS = """
   .brow { grid-template-columns: 96px 1fr 92px; gap: 8px; }
   .sorot { padding: 18px; gap: 14px; } .sorot .besar { font-size: 2.5rem; }
 }
-@media (max-width: 830px) { .bh { padding: 30px; } .bh svg.ilus { width: 51%; } }
+@media (max-width: 830px) { .bh { padding: 30px; } .bh img.ilus { width: 51%; } }
 @media (max-width: 600px) {
   .bh { padding: 25px 22px 170px; min-height: 0; }
-  .bh svg.ilus { height: 176px; width: 100%; }
+  .bh img.ilus { height: 176px; width: 100%; -webkit-mask-image: linear-gradient(180deg, transparent, #000 25%); mask-image: linear-gradient(180deg, transparent, #000 25%); }
   .bh .salin { max-width: 100%; }
   .bh .isi { font-size: 14px; margin: 12px 0 18px; }
   .bh .judul2 { letter-spacing: -1px; }
@@ -390,29 +393,10 @@ def tampilkan_iklan(df, estimasi):
             kol.markdown(kartu_iklan(r, estimasi), unsafe_allow_html=True)
 
 
-ILUSTRASI = " ".join("""
-<svg class="ilus" viewBox="0 0 600 400" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
-<defs><linearGradient id="bhsun" x2="0" y2="1"><stop stop-color="#ffdb88"/><stop offset="1" stop-color="#ff9878"/></linearGradient>
-<pattern id="bhslats" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#c9795f"/><path d="M0 0V8" stroke="#803b43" stroke-width="3"/></pattern>
-<g id="bhtree"><ellipse cy="-57" rx="21" ry="57" fill="#591534"/><path d="M0 10V-90M0-37L13-61M0-53L-9-69" stroke="#b74e6b" stroke-width="2"/></g></defs>
-<circle cx="433" cy="149" r="118" fill="url(#bhsun)"/>
-<path fill="#dd6685" d="M35 291L201 145L252 171L326 108L445 198L549 101L600 116V400H35Z"/>
-<path fill="#a22a58" d="M0 323L100 212L172 242L254 196L330 252L513 172L600 216V400H0Z"/>
-<path d="M143 90q9-7 18 3q6-11 18-8M195 70q8-4 14 3q5-8 13-6" stroke="#ffd4c6" stroke-width="3" fill="none"/>
-<path d="M0 400Q52 313 198 305L600 247V400" fill="#641636"/>
-<use href="#bhtree" x="100" y="340"/><use href="#bhtree" x="550" y="307"/><use href="#bhtree" transform="translate(582 333) scale(1.5)"/>
-<path fill="#ffdfbf" d="M152 336V230L397 201L514 240V335Z"/><path fill="#cb795f" d="M397 201L514 240V335H397Z"/>
-<path fill="#ffe7cc" d="M185 242V157L345 110V237Z"/><path fill="#dd8974" d="M345 110L469 156V238L345 237Z"/>
-<path d="M166 166V151L345 96L485 149V162L345 119Z" fill="#421632"/>
-<path fill="#57213a" d="M210 175L323 148V235L210 241Z"/><path d="M248 165V238M285 157V236" stroke="#ffa47a" stroke-width="4"/>
-<path fill="url(#bhslats)" d="M364 143L448 174V235H364Z"/>
-<path d="M124 250V237L398 213L531 240V254L398 234Z" fill="#44132e"/>
-<rect x="175" y="261" width="118" height="75" fill="#703049"/><path d="M214 261V336M254 261V336" stroke="#ffca91" stroke-width="4"/>
-<rect x="319" y="252" width="51" height="84" fill="#8b4144"/><rect x="327" y="258" width="35" height="78" fill="url(#bhslats)"/><rect x="412" y="257" width="91" height="79" fill="#592138"/>
-<path d="M96 339H533L600 400H0Z" fill="#42152f"/><path d="M313 337H378L322 400H157Z" fill="#dd8b80"/><path d="M297 344H374M277 354H364M251 366H353" stroke="#663044" stroke-width="4"/>
-<g fill="#892448"><circle cx="131" cy="337" r="33"/><circle cx="173" cy="345" r="26"/><circle cx="485" cy="353" r="31"/><circle cx="539" cy="350" r="46"/><circle cx="599" cy="353" r="63"/></g>
-</svg>
-""".split())
+# Foto rumah di beranda, ditanam sebagai base64 supaya bisa dipakai di dalam HTML
+FOTO_RUMAH = base64.b64encode((BASE / "assets" / "sumaba.jpg").read_bytes()).decode()
+ILUSTRASI = f'<img class="ilus" src="data:image/jpeg;base64,{FOTO_RUMAH}" alt="Deretan rumah di Sumaba">'
+
 
 LOGO = (
     '<svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">'
