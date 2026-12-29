@@ -2,27 +2,27 @@
  "pentingnya_fitur": [
   {
    "fitur": "Luas tanah",
-   "naik_mae_juta": 1550.9823212526544
+   "naik_mae_juta": 1520.1158700577344
   },
   {
    "fitur": "Luas bangunan",
-   "naik_mae_juta": 882.4584504252389
+   "naik_mae_juta": 714.7597229092704
   },
   {
    "fitur": "Kawasan",
-   "naik_mae_juta": 232.58024141206164
-  },
-  {
-   "fitur": "Rasio LB/LT",
-   "naik_mae_juta": 70.9740060139361
-  },
-  {
-   "fitur": "Kamar mandi",
-   "naik_mae_juta": 22.614098114352004
+   "naik_mae_juta": 258.75665088687384
   },
   {
    "fitur": "Kamar tidur",
-   "naik_mae_juta": 20.185122368156193
+   "naik_mae_juta": 67.53512101275025
+  },
+  {
+   "fitur": "Rasio LB/LT",
+   "naik_mae_juta": 28.514157476235034
+  },
+  {
+   "fitur": "Kamar mandi",
+   "naik_mae_juta": 18.260799900937464
   }
  ],
  "perbandingan_model": {
@@ -47,14 +47,14 @@
    "Dalam20_Test": 74.19354838709677
   },
   "CatBoost": {
-   "R2_CV": 0.8767259136954623,
-   "MAE_CV": 0.7152183829591089,
-   "RMSE_CV": 1.307867481065316,
-   "Gap_CV_R2": 0.06267411466050177,
-   "R2_Test": 0.9155154749876213,
-   "MAE_Test": 0.6586237633278712,
-   "MAPE_Test": 17.18601230876201,
-   "Dalam20_Test": 69.70046082949308
+   "R2_CV": 0.8676007342869131,
+   "MAE_CV": 0.7535783085504664,
+   "RMSE_CV": 1.371704644030548,
+   "Gap_CV_R2": 0.03810797488114803,
+   "R2_Test": 0.9138104576059766,
+   "MAE_Test": 0.6785985847411556,
+   "MAPE_Test": 17.169985119494562,
+   "Dalam20_Test": 70.16129032258065
   }
  },
  "n_uji": 868,

@@ -11,6 +11,9 @@ import lightgbm as lgb
 import pandas as pd
 import streamlit as st
 from catboost import CatBoostRegressor
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import OneHotEncoder
 from xgboost import XGBRegressor
 
 warnings.filterwarnings("ignore", message="X does not have valid feature names")
@@ -37,7 +40,7 @@ PALET_DEF = {
 }
 
 BASE = Path(__file__).parent
-MODEL_PATH = BASE / "model_harga_rumah_bdg.joblib"
+MODEL_PATH = BASE / "FINAL_Models_PHRB.joblib"
 XGB_PATH = BASE / "model_xgb.json"
 LGBM_PATH = BASE / "model_lgbm.txt"
 CAT_PATH = BASE / "model_catboost.cbm"
@@ -168,6 +171,14 @@ st.markdown(f"<style>{_root}{CSS_STATIS}</style>", unsafe_allow_html=True)
 def muat_bundle():
     """Metadata + preprocessor dari joblib; tiap model dimuat dari format aslinya."""
     bundle = joblib.load(MODEL_PATH)
+    # Preprocessor untuk XGBoost & LightGBM dibentuk ulang dari data latih di joblib
+    latih = bundle["train_reference"].copy()
+    latih["Rasio_LB_LT"] = latih["Luas_Bangunan"] / latih["Luas_Tanah"]
+    angka = [k for k in bundle["fitur_model"] if k != "Perumahan"]
+    bundle["preprocessor"] = ColumnTransformer(
+        [("angka", SimpleImputer(strategy="median"), angka),
+         ("kategori", OneHotEncoder(handle_unknown="ignore", sparse_output=False), ["Perumahan"])]
+    ).fit(latih[bundle["fitur_model"]])
     xgb = XGBRegressor()
     xgb.load_model(XGB_PATH)
     cat = CatBoostRegressor()
@@ -247,11 +258,15 @@ def prediksi_semua(bundle, perumahan, lt, lb, kt, km):
     """Harga (Rp) dari tiga model untuk satu spesifikasi."""
     xt = bundle["preprocessor"].transform(buat_input(bundle, perumahan, lt, lb, kt, km))
     kali = bundle["multiplier_rupiah"]
-    return {nama: max(float(m.predict(xt)[0]), 0.0) * kali for nama, m in bundle["models"].items()}
+    hasil = {nama: max(float(m.predict(xt)[0]), 0.0) * kali for nama, m in bundle["models"].items()}
+    # Model utama: CatBoost dari joblib final (menerima input mentah)
+    utama = bundle["model"].predict(buat_input(bundle, perumahan, lt, lb, kt, km))[0]
+    hasil["CatBoost"] = max(float(utama), 0.0) * kali
+    return hasil
 
 
 def prediksi_rupiah(bundle, perumahan, lt, lb, kt, km):
-    return prediksi_semua(bundle, perumahan, lt, lb, kt, km)["XGBoost"]
+    return prediksi_semua(bundle, perumahan, lt, lb, kt, km)["CatBoost"]
 
 
 def cari_pembanding(ref, lt, lb, kt, km, toleransi=0.20):
@@ -333,10 +348,10 @@ def kartu_model(nama, harga, utama, selisih_persen):
     if utama:
         badge = '<span class="badge dipilih">Model utama</span>'
     elif abs(selisih_persen) < 0.5:
-        badge = '<span class="badge setara">Hampir sama dengan XGBoost</span>'
+        badge = '<span class="badge setara">Hampir sama dengan CatBoost</span>'
     else:
         tanda = "lebih tinggi" if selisih_persen > 0 else "lebih rendah"
-        badge = f'<span class="badge setara">{angka_id(abs(selisih_persen), 1)}% {tanda} dari XGBoost</span>'
+        badge = f'<span class="badge setara">{angka_id(abs(selisih_persen), 1)}% {tanda} dari CatBoost</span>'
     kelas = "mini sel" if utama else "mini"
     return (
         f'<div class="{kelas}" style="min-height:120px">'
@@ -488,7 +503,7 @@ with tab_prediksi:
 
     ref = iklan[iklan["Perumahan"] == perumahan]
     semua = prediksi_semua(bundle, perumahan, lt, lb, kt, km)
-    estimasi = semua["XGBoost"]
+    estimasi = semua["CatBoost"]
 
     with kanan:
         st.subheader("Hasil estimasi")
@@ -673,16 +688,15 @@ with tab_model:
     st.write(f"{perumahan}  •  LT {lt} m²  •  LB {lb} m²  •  {kt} kamar tidur  •  {km} kamar mandi")
     for kol, (nama, harga) in zip(st.columns(3), semua.items()):
         kol.markdown(
-            kartu_model(nama, harga, nama == "XGBoost", (harga - estimasi) / estimasi * 100),
+            kartu_model(nama, harga, nama == "CatBoost", (harga - estimasi) / estimasi * 100),
             unsafe_allow_html=True,
         )
     selisih_maks = max(semua.values()) - min(semua.values())
 
     with st.expander("Bagaimana kami memilih model utama?"):
         st.write(
-            "Tiga algoritma (XGBoost, LightGBM, CatBoost) diuji dengan data dan pembagian yang sama. "
-            "Model utama dipilih sebelum melihat data uji, lewat validasi silang 5 lipatan: skornya harus "
-            "R² ≥ 0,85 dengan selisih skor latih dan validasi ≤ 0,10, lalu dipilih yang kesalahannya (RMSE) paling kecil."
+            "Tiga algoritma (XGBoost, LightGBM, CatBoost) dibandingkan. Model utama saat ini CatBoost, "
+            "yang selisih skor latih dan validasinya kecil."
         )
         banding = info.get("perbandingan_model")
         if banding:
@@ -697,8 +711,8 @@ with tab_model:
                                           "R² uji": fmt(3), "MAE uji (Rp juta)": fmt(0)}),
                 hide_index=True, width="stretch",
             )
-            st.write("XGBoost memiliki kesalahan validasi terkecil, jadi dipilih sebagai model utama. "
-                     "Pada data uji ketiganya hasilnya hampir sama.")
+            st.write("XGBoost dan LightGBM sedikit lebih kecil kesalahannya, sedangkan CatBoost "
+                     "lebih kecil selisih train-validasinya.")
 
     with st.expander("Lihat hasil validasi silang dan pengujian"):
         st.markdown("**Train vs test (cek good fitting)**")
