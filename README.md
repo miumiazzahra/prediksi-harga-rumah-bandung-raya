@@ -7,10 +7,11 @@ Aplikasi web untuk memperkirakan **harga penawaran rumah** di lima perumahan Ban
 - **Beranda** dengan banner sambutan dan tombol menuju halaman prediksi.
 - **Prediksi harga langsung.** Ubah spesifikasi, hasil estimasi ikut berubah.
 - **Simulasi cicilan KPR** tepat di bawah harga, dengan uang muka, tenor, dan bunga yang bisa diatur sendiri.
+- **Perbandingan tiga model** (di tab Models). Spesifikasi yang sama diprediksi oleh XGBoost (model utama), LightGBM, dan CatBoost.
 - **Iklan serupa.** Enam iklan dengan spesifikasi paling mirip dan tiga iklan dengan harga paling dekat ke estimasi, lengkap dengan harga, lokasi, dan tombol ke halaman iklannya di 99.co.
 - **Perbandingan antar perumahan.** Spesifikasi sama, kawasan berbeda, lengkap dengan selisihnya.
 - **Peringatan di luar rentang data.** Aplikasi memberi tahu jika input tidak lazim untuk kawasan tersebut.
-- **Halaman Models** dengan grafik: pentingnya tiap fitur, akurasi prediksi dan perbandingan akurasi lima kawasan, lengkap dengan metrik train vs test dan validasi silang.
+- **Halaman Models** dengan grafik: pentingnya tiap fitur, akurasi prediksi, perbandingan akurasi lima kawasan, dan hasil tiga model, lengkap dengan metrik train vs test dan validasi silang.
 
 ## Data
 
@@ -26,22 +27,22 @@ Fitur model: perumahan, luas tanah, luas bangunan, kamar tidur, kamar mandi, dan
 
 ## Model dan hasil
 
-Model utama: **CatBoost** (`learning_rate=0.05`, `depth=4`, `iterations=220`, `l2_leaf_reg=6`). Target harga ditransformasi dengan akar kuadrat dan dikembalikan otomatis saat prediksi. Aplikasi hanya memuat model ini.
+Tiga algoritma (XGBoost, LightGBM, CatBoost) dibandingkan dengan baseline median, lalu di-tuning dengan GridSearchCV. Data dibagi dengan `StratifiedGroupKFold` supaya listing dengan spesifikasi identik tidak tersebar ke data latih dan uji sekaligus. Model utama: **XGBoost** (`learning_rate=0.05`, `max_depth=5`, `n_estimators=220`, `reg_lambda=6`), dipilih karena error validasi silang (RMSE) terendah di antara algoritma yang memenuhi kriteria R² ≥ 0,85 dan selisih train–validasi ≤ 0,10.
 
 | Metrik | Train | Test |
 |---|---|---|
-| R² | 0,906 | 0,914 |
-| MAE | Rp653 juta | Rp679 juta |
-| MAPE | 15,1% | 17,2% |
-| Prediksi dalam ±20% dari harga asli | 76,3% | 70,2% |
+| R² | 0,953 | 0,924 |
+| MAE | Rp453 juta | Rp628 juta |
+| MAPE | 12,0% | 16,1% |
+| Prediksi dalam ±20% dari harga asli | 84,0% | 71,4% |
 
-Validasi silang pada data latih: R² 0,868 dengan selisih train–validasi 0,038. Detail per kawasan ada di tab **Models** pada aplikasi.
+Validasi silang pada data latih: R² 0,885 dengan selisih train–validasi 0,072. Selisih R² train–test sebesar 0,030 menunjukkan model tidak overfitting berat. Di data uji, LightGBM (R² 0,926) dan CatBoost (R² 0,916) memberi hasil yang mirip dengan XGBoost. Detail per kawasan ada di tab **Models** pada aplikasi.
 
 ## Batasan
 
 - Hasilnya estimasi **harga penawaran** saat data diambil, bukan harga transaksi dan bukan prediksi harga di masa depan.
 - Data berasal dari satu sumber dan dua hari pengambilan. Iklan yang ditampilkan bisa sudah tidak tersedia.
 - Kondisi, umur bangunan, fasilitas, dan alamat unit tidak ada di data, sehingga dua rumah dengan spesifikasi sama dianggap sama.
-- Akurasi berbeda antar kawasan. Summarecon Bandung paling akurat (MAPE 12,6%), sedangkan Podomoro Park Bandung paling lemah (MAPE 20,3%).
+- Akurasi berbeda antar kawasan. Summarecon Bandung paling akurat (MAPE 12,1%), sedangkan Podomoro Park Bandung paling lemah (MAPE 20,4%).
 - Spesifikasi di luar rentang data latih akan diprediksi kurang andal.
 - Cicilan KPR hanya simulasi dari asumsi yang diatur pengguna, bukan penawaran bank.
