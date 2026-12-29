@@ -715,7 +715,7 @@ with tab_model:
                      "lebih kecil selisih train-validasinya.")
 
     with st.expander("Lihat hasil validasi silang dan pengujian"):
-        st.markdown("**Train vs test (cek good fitting)**")
+        st.markdown("**Train vs test**")
         tabel = pd.DataFrame({
             "Metrik": ["R²", "MAE (Rp miliar)", "RMSE (Rp miliar)", "MAPE (%)", "Dalam ±20% (%)"],
             "Train": [skor["R2_Train"], skor["MAE_Train"], skor["RMSE_Train"],
