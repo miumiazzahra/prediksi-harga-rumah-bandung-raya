@@ -1,17 +1,13 @@
-"""Estimasi harga penawaran rumah Bandung Raya (XGBoost, LightGBM, CatBoost; data listing 99.co)."""
+"""Estimasi harga penawaran rumah Bandung Raya (CatBoost; data listing 99.co)."""
 
-import base64
 import html
 import json
 import warnings
 from pathlib import Path
 
 import joblib
-import lightgbm as lgb
 import pandas as pd
 import streamlit as st
-from catboost import CatBoostRegressor
-from xgboost import XGBRegressor
 
 warnings.filterwarnings("ignore", message="X does not have valid feature names")
 
@@ -38,9 +34,6 @@ PALET_DEF = {
 
 BASE = Path(__file__).parent
 MODEL_PATH = BASE / "model_harga_rumah_bdg.joblib"
-XGB_PATH = BASE / "model_xgb.json"
-LGBM_PATH = BASE / "model_lgbm.txt"
-CAT_PATH = BASE / "model_catboost.cbm"
 IKLAN_PATH = BASE / "data_iklan.csv"
 INFO_PATH = BASE / "info_model.json"
 
@@ -101,9 +94,7 @@ CSS_STATIS = """
 .brand span { font-weight: 750; font-size: 1.2rem; color: var(--hero1); letter-spacing: -.5px; }
 .bh { position: relative; overflow: hidden; border-radius: 24px; padding: 44px 48px; min-height: 400px;
       background: linear-gradient(110deg, var(--hero1), var(--hero2)); color: #fff; }
-.bh img.ilus { position: absolute; right: 0; bottom: 0; height: 100%; width: 53%; object-fit: cover;
-               object-position: 80% 100%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%);
-               mask-image: linear-gradient(90deg, transparent, #000 22%); }
+.bh svg.ilus { position: absolute; right: 0; bottom: 0; height: 100%; width: 53%; }
 .bh .salin { position: relative; max-width: 53%; }
 .bh .alis { font-size: 11px; font-weight: 700; letter-spacing: 1.7px; text-transform: uppercase; color: var(--aksen); }
 .bh .judul2 { font-size: clamp(34px, 3.8vw, 53px); line-height: 1.09; letter-spacing: -2px; font-weight: 800;
@@ -150,10 +141,10 @@ CSS_STATIS = """
   .brow { grid-template-columns: 96px 1fr 92px; gap: 8px; }
   .sorot { padding: 18px; gap: 14px; } .sorot .besar { font-size: 2.5rem; }
 }
-@media (max-width: 830px) { .bh { padding: 30px; } .bh img.ilus { width: 51%; } }
+@media (max-width: 830px) { .bh { padding: 30px; } .bh svg.ilus { width: 51%; } }
 @media (max-width: 600px) {
   .bh { padding: 25px 22px 170px; min-height: 0; }
-  .bh img.ilus { height: 176px; width: 100%; -webkit-mask-image: linear-gradient(180deg, transparent, #000 25%); mask-image: linear-gradient(180deg, transparent, #000 25%); }
+  .bh svg.ilus { height: 176px; width: 100%; }
   .bh .salin { max-width: 100%; }
   .bh .isi { font-size: 14px; margin: 12px 0 18px; }
   .bh .judul2 { letter-spacing: -1px; }
@@ -166,18 +157,7 @@ st.markdown(f"<style>{_root}{CSS_STATIS}</style>", unsafe_allow_html=True)
 # ---------- Utilitas ----------
 @st.cache_resource
 def muat_bundle():
-    """Metadata + preprocessor dari joblib; tiap model dimuat dari format aslinya."""
-    bundle = joblib.load(MODEL_PATH)
-    xgb = XGBRegressor()
-    xgb.load_model(XGB_PATH)
-    cat = CatBoostRegressor()
-    cat.load_model(str(CAT_PATH))
-    bundle["models"] = {
-        "XGBoost": xgb,
-        "LightGBM": lgb.Booster(model_file=str(LGBM_PATH)),
-        "CatBoost": cat,
-    }
-    return bundle
+    return joblib.load(MODEL_PATH)
 
 
 @st.cache_data
@@ -243,15 +223,10 @@ def buat_input(bundle, perumahan, lt, lb, kt, km):
     return x[bundle["fitur_model"]]
 
 
-def prediksi_semua(bundle, perumahan, lt, lb, kt, km):
-    """Harga (Rp) dari tiga model untuk satu spesifikasi."""
-    xt = bundle["preprocessor"].transform(buat_input(bundle, perumahan, lt, lb, kt, km))
-    kali = bundle["multiplier_rupiah"]
-    return {nama: max(float(m.predict(xt)[0]), 0.0) * kali for nama, m in bundle["models"].items()}
-
-
 def prediksi_rupiah(bundle, perumahan, lt, lb, kt, km):
-    return prediksi_semua(bundle, perumahan, lt, lb, kt, km)["XGBoost"]
+    x = buat_input(bundle, perumahan, lt, lb, kt, km)
+    harga = float(bundle["model"].predict(x)[0])
+    return max(harga, 0.0) * bundle["multiplier_rupiah"]
 
 
 def cari_pembanding(ref, lt, lb, kt, km, toleransi=0.20):
@@ -329,24 +304,6 @@ def kartu_mini(nama, estimasi, n_serupa, terpilih, estimasi_terpilih):
     )
 
 
-def kartu_model(nama, harga, utama, selisih_persen):
-    if utama:
-        badge = '<span class="badge dipilih">Model utama</span>'
-    elif abs(selisih_persen) < 0.5:
-        badge = '<span class="badge setara">Hampir sama dengan XGBoost</span>'
-    else:
-        tanda = "lebih tinggi" if selisih_persen > 0 else "lebih rendah"
-        badge = f'<span class="badge setara">{angka_id(abs(selisih_persen), 1)}% {tanda} dari XGBoost</span>'
-    kelas = "mini sel" if utama else "mini"
-    return (
-        f'<div class="{kelas}" style="min-height:120px">'
-        f'<div class="mname">{nama}</div>'
-        f'<div class="mprice">{harga_ringkas(harga)}</div>'
-        f'{badge}'
-        '</div>'
-    )
-
-
 def kartu_iklan(r, estimasi):
     nama = html.escape(str(r["Nama_Rumah"]))
     if len(nama) > 85:
@@ -393,10 +350,29 @@ def tampilkan_iklan(df, estimasi):
             kol.markdown(kartu_iklan(r, estimasi), unsafe_allow_html=True)
 
 
-# Foto rumah di beranda, ditanam sebagai base64 supaya bisa dipakai di dalam HTML
-FOTO_RUMAH = base64.b64encode((BASE / "assets" / "sumaba.jpg").read_bytes()).decode()
-ILUSTRASI = f'<img class="ilus" src="data:image/jpeg;base64,{FOTO_RUMAH}" alt="Deretan rumah di Sumaba">'
-
+ILUSTRASI = " ".join("""
+<svg class="ilus" viewBox="0 0 600 400" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+<defs><linearGradient id="bhsun" x2="0" y2="1"><stop stop-color="#ffdb88"/><stop offset="1" stop-color="#ff9878"/></linearGradient>
+<pattern id="bhslats" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#c9795f"/><path d="M0 0V8" stroke="#803b43" stroke-width="3"/></pattern>
+<g id="bhtree"><ellipse cy="-57" rx="21" ry="57" fill="#591534"/><path d="M0 10V-90M0-37L13-61M0-53L-9-69" stroke="#b74e6b" stroke-width="2"/></g></defs>
+<circle cx="433" cy="149" r="118" fill="url(#bhsun)"/>
+<path fill="#dd6685" d="M35 291L201 145L252 171L326 108L445 198L549 101L600 116V400H35Z"/>
+<path fill="#a22a58" d="M0 323L100 212L172 242L254 196L330 252L513 172L600 216V400H0Z"/>
+<path d="M143 90q9-7 18 3q6-11 18-8M195 70q8-4 14 3q5-8 13-6" stroke="#ffd4c6" stroke-width="3" fill="none"/>
+<path d="M0 400Q52 313 198 305L600 247V400" fill="#641636"/>
+<use href="#bhtree" x="100" y="340"/><use href="#bhtree" x="550" y="307"/><use href="#bhtree" transform="translate(582 333) scale(1.5)"/>
+<path fill="#ffdfbf" d="M152 336V230L397 201L514 240V335Z"/><path fill="#cb795f" d="M397 201L514 240V335H397Z"/>
+<path fill="#ffe7cc" d="M185 242V157L345 110V237Z"/><path fill="#dd8974" d="M345 110L469 156V238L345 237Z"/>
+<path d="M166 166V151L345 96L485 149V162L345 119Z" fill="#421632"/>
+<path fill="#57213a" d="M210 175L323 148V235L210 241Z"/><path d="M248 165V238M285 157V236" stroke="#ffa47a" stroke-width="4"/>
+<path fill="url(#bhslats)" d="M364 143L448 174V235H364Z"/>
+<path d="M124 250V237L398 213L531 240V254L398 234Z" fill="#44132e"/>
+<rect x="175" y="261" width="118" height="75" fill="#703049"/><path d="M214 261V336M254 261V336" stroke="#ffca91" stroke-width="4"/>
+<rect x="319" y="252" width="51" height="84" fill="#8b4144"/><rect x="327" y="258" width="35" height="78" fill="url(#bhslats)"/><rect x="412" y="257" width="91" height="79" fill="#592138"/>
+<path d="M96 339H533L600 400H0Z" fill="#42152f"/><path d="M313 337H378L322 400H157Z" fill="#dd8b80"/><path d="M297 344H374M277 354H364M251 366H353" stroke="#663044" stroke-width="4"/>
+<g fill="#892448"><circle cx="131" cy="337" r="33"/><circle cx="173" cy="345" r="26"/><circle cx="485" cy="353" r="31"/><circle cx="539" cy="350" r="46"/><circle cx="599" cy="353" r="63"/></g>
+</svg>
+""".split())
 
 LOGO = (
     '<svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">'
@@ -444,7 +420,7 @@ def baris_spesifikasi(label, nilai):
 
 
 # ---------- Muat model dan data ----------
-for berkas in (MODEL_PATH, XGB_PATH, LGBM_PATH, CAT_PATH, IKLAN_PATH):
+for berkas in (MODEL_PATH, IKLAN_PATH):
     if not berkas.exists():
         st.error(f"File tidak ditemukan: {berkas.name}. Letakkan di folder yang sama dengan app.py.")
         st.stop()
@@ -487,8 +463,7 @@ with tab_prediksi:
         km = c2.number_input("Kamar mandi", min_value=1, max_value=20, value=2, step=1)
 
     ref = iklan[iklan["Perumahan"] == perumahan]
-    semua = prediksi_semua(bundle, perumahan, lt, lb, kt, km)
-    estimasi = semua["XGBoost"]
+    estimasi = prediksi_rupiah(bundle, perumahan, lt, lb, kt, km)
 
     with kanan:
         st.subheader("Hasil estimasi")
@@ -668,38 +643,6 @@ with tab_model:
         unsafe_allow_html=True,
     )
 
-    # ---- 5. Tiga model ----
-    st.subheader("Bagaimana hasil tiga model untuk rumah yang sama?")
-    st.write(f"{perumahan}  •  LT {lt} m²  •  LB {lb} m²  •  {kt} kamar tidur  •  {km} kamar mandi")
-    for kol, (nama, harga) in zip(st.columns(3), semua.items()):
-        kol.markdown(
-            kartu_model(nama, harga, nama == "XGBoost", (harga - estimasi) / estimasi * 100),
-            unsafe_allow_html=True,
-        )
-    selisih_maks = max(semua.values()) - min(semua.values())
-
-    with st.expander("Bagaimana kami memilih model utama?"):
-        st.write(
-            "Tiga algoritma (XGBoost, LightGBM, CatBoost) diuji dengan data dan pembagian yang sama. "
-            "Model utama dipilih sebelum melihat data uji, lewat validasi silang 5 lipatan: skornya harus "
-            "R² ≥ 0,85 dengan selisih skor latih dan validasi ≤ 0,10, lalu dipilih yang kesalahannya (RMSE) paling kecil."
-        )
-        banding = info.get("perbandingan_model")
-        if banding:
-            tabel_model = pd.DataFrame([
-                {"Model": nama,
-                 "R² validasi": v["R2_CV"], "RMSE validasi (Rp juta)": v["RMSE_CV"] * 1000,
-                 "R² uji": v["R2_Test"], "MAE uji (Rp juta)": v["MAE_Test"] * 1000}
-                for nama, v in banding.items()
-            ])
-            st.dataframe(
-                tabel_model.style.format({"R² validasi": fmt(3), "RMSE validasi (Rp juta)": fmt(0),
-                                          "R² uji": fmt(3), "MAE uji (Rp juta)": fmt(0)}),
-                hide_index=True, width="stretch",
-            )
-            st.write("XGBoost memiliki kesalahan validasi terkecil, jadi dipilih sebagai model utama. "
-                     "Pada data uji ketiganya hasilnya hampir sama.")
-
     with st.expander("Lihat hasil validasi silang dan pengujian"):
         st.markdown("**Train vs test (cek good fitting)**")
         tabel = pd.DataFrame({
@@ -712,9 +655,8 @@ with tab_model:
         st.dataframe(tabel.style.format({"Train": fmt(3), "Test": fmt(3)}),
                      hide_index=True, width="stretch")
         st.write(
-            f"Good fit berdasarkan R²: {angka_id(skor['R2_Train'], 3)} pada data latih dan "
-            f"{angka_id(skor['R2_Test'], 3)} pada data uji (selisih {angka_id(skor['Gap_R2'], 3)}). "
-            "Seperti model pada umumnya, error pada data uji lebih besar daripada data latih."
+            f"Selisih R² train–test {angka_id(skor['Gap_R2'], 3)}. Model belajar dengan baik di data latih "
+            "dan hasilnya tetap tinggi di data uji, jadi tidak terindikasi overfitting berat."
         )
         cv = bundle["skor_cv"]
         st.markdown("**Validasi silang 5 lipatan (data training)**")
